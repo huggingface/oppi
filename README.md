@@ -43,8 +43,8 @@ bin/oppi --print "fix the failing test"         # any pi flag works; it is pi --
 oppi is also a Pi package (`package.json`, `pi.extensions`), so an existing Pi install can load it:
 
 ```bash
-pi -e git:github.com/huggingface/oppy           # one run, nothing saved
-pi install --local git:github.com/huggingface/oppy@v0.1.0   # this project only (.pi/settings.json)
+pi -e git:github.com/huggingface/oppi           # one run, nothing saved
+pi install --local git:github.com/huggingface/oppi@v0.1.0   # this project only (.pi/settings.json)
 pi install npm:@huggingface/oppi@0.1.0          # once published: npm publish --access public
 ```
 
