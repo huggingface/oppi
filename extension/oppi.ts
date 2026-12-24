@@ -235,7 +235,10 @@ async function runShell(command: string, cwd: string, timeoutS: number, abort?: 
 	// write to it forever without blocking this call or getting SIGPIPE when the call returns.
 	const { shell, args, commandTransport } = shellConfig(cwd);
 	const viaStdin = commandTransport === "stdin"; // the legacy WSL bash.exe launcher mangles -c quoting
-	const child = spawn(shell, viaStdin ? args : [...args, command], { cwd, detached: !WIN, windowsHide: true, stdio: [viaStdin ? "pipe" : "ignore", fd, fd], env: process.env });
+	const viaEnv = commandTransport === "env"; // Git Bash / MSYS2 / Cygwin reads command from PI_BASH_COMMAND (avoids Cygwin 8 KB / newline argv truncation)
+	const spawnArgs = viaStdin || viaEnv ? args : [...args, command];
+	const env = viaEnv ? { ...process.env, PI_BASH_COMMAND: command } : process.env;
+	const child = spawn(shell, spawnArgs, { cwd, detached: !WIN, windowsHide: true, stdio: [viaStdin ? "pipe" : "ignore", fd, fd], env });
 	closeSync(fd);
 	if (viaStdin) child.stdin?.on("error", () => {}).end(command);
 	let exited = false;
