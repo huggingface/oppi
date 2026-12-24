@@ -20,11 +20,14 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	createEditToolDefinition,
 	createReadToolDefinition,
 	createWriteToolDefinition,
+	getShellConfig,
+	SettingsManager,
 	type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -36,7 +39,8 @@ const num = (name: string, fallback: number) => {
 const DEFAULT_TIMEOUT_S = num("OPPI_BASH_TIMEOUT", 300);
 const MAX_TIMEOUT_S = 24 * 3600;
 const MAX_OUTPUT_CHARS = num("OPPI_MAX_OUTPUT_CHARS", 12_000);
-const OUTPUT_DIR = process.env.OPPI_OUTPUT_DIR || "/tmp/oppi-output";
+const WIN = process.platform === "win32";
+const OUTPUT_DIR = process.env.OPPI_OUTPUT_DIR || (WIN ? join(tmpdir(), "oppi-output") : "/tmp/oppi-output");
 const KILL_GRACE_MS = 2_000;
 const EDIT_SNIPPET_CHARS = 3_000;
 
@@ -202,6 +206,14 @@ async function stopForeground(pgid: number, exited: () => boolean): Promise<void
 	signal(pgid, "SIGKILL"); // the shell itself
 }
 
+/** Windows has no process groups or SIGINT: stop the whole tree, background jobs included. */
+const killTree = (pid: number) =>
+	spawn(join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/F", "/T", "/PID", String(pid)], { stdio: "ignore", windowsHide: true }).once("error", () => {});
+
+/** Windows: the shell Pi uses (shellPath setting, Git Bash, bash.exe on PATH). Elsewhere: bash on PATH. */
+const shellConfig = (cwd: string): { shell: string; args: string[]; commandTransport?: string } =>
+	WIN ? getShellConfig(SettingsManager.create(cwd).getShellPath()) : { shell: "bash", args: ["-c"] };
+
 let runCounter = 0;
 
 interface ShellRun {
@@ -221,8 +233,11 @@ async function runShell(command: string, cwd: string, timeoutS: number, abort?: 
 	const started = Date.now();
 	// stdout and stderr go to a file, not a pipe: a background job that keeps the descriptor can
 	// write to it forever without blocking this call or getting SIGPIPE when the call returns.
-	const child = spawn("bash", ["-c", command], { cwd, detached: true, stdio: ["ignore", fd, fd], env: process.env });
+	const { shell, args, commandTransport } = shellConfig(cwd);
+	const viaStdin = commandTransport === "stdin"; // the legacy WSL bash.exe launcher mangles -c quoting
+	const child = spawn(shell, viaStdin ? args : [...args, command], { cwd, detached: !WIN, windowsHide: true, stdio: [viaStdin ? "pipe" : "ignore", fd, fd], env: process.env });
 	closeSync(fd);
+	if (viaStdin) child.stdin?.on("error", () => {}).end(command);
 	let exited = false;
 	let timedOut = false;
 	let aborted = false;
@@ -236,11 +251,13 @@ async function runShell(command: string, cwd: string, timeoutS: number, abort?: 
 	const pgid = child.pid as number;
 	const timer = setTimeout(() => {
 		timedOut = true;
-		void stopForeground(pgid, () => exited);
+		if (WIN) killTree(pgid);
+		else void stopForeground(pgid, () => exited);
 	}, timeoutS * 1000);
 	const onAbort = () => {
 		aborted = true;
-		signal(-pgid, "SIGKILL");
+		if (WIN) killTree(pgid);
+		else signal(-pgid, "SIGKILL");
 	};
 	abort?.addEventListener("abort", onAbort, { once: true });
 	try {
@@ -322,7 +339,7 @@ function bashTool() {
 			if (run.aborted) notes.push("[command aborted]");
 			else if (run.timedOut)
 				notes.push(
-					`[timed out after ${formatSeconds(timeoutS)}: the command was stopped; background jobs it started are still running. If it needs longer, run it again with a larger timeout (seconds), or in the background (nohup CMD > /tmp/NAME.log 2>&1 &) and check the log.]`,
+					`[timed out after ${formatSeconds(timeoutS)}: the command was stopped; ${WIN ? "so were background jobs it started" : "background jobs it started are still running"}. If it needs longer, run it again with a larger timeout (seconds), or in the background (nohup CMD > /tmp/NAME.log 2>&1 &) and check the log.]`,
 				);
 			else if (run.exitCode !== 0) notes.push(run.exitCode === null ? `[killed by ${run.signal}]` : `[exit code ${run.exitCode}]`);
 			if (!run.timedOut && run.seconds >= 30) notes.push(`[took ${formatSeconds(run.seconds)}]`);
