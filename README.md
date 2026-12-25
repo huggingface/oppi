@@ -53,31 +53,3 @@ prefer `-e` or `--local`. Pi's own packages are `peerDependencies` (`"*"`): Pi p
 
 Settings (environment): `OPPI_BASH_TIMEOUT` (seconds, default 300), `OPPI_MAX_OUTPUT_CHARS` (default 12000),
 `OPPI_OUTPUT_DIR` (default `/tmp/oppi-output`).
-
-### Harbor
-
-```bash
-PYTHONPATH=/path/to/oppi harbor run --agent-import-path oppi_harbor:Oppi -m openai/<model> \
-  --ak model_api=openai-completions --ae OPENAI_BASE_URL=... --ae OPENAI_API_KEY=... -p <tasks>
-```
-
-`oppi_harbor:Oppi` is Harbor's Pi adapter with the lockfile install and the extension.
-`oppi_harbor:PiLocked` is the same install without the extension, the baseline used in the tests.
-`HLB_CONTEXT_WINDOW`, `HLB_MAX_OUTPUT_TOKENS` and `HLB_INPUT_MODALITIES` (agent env) set the model entry,
-as on the leaderboard.
-
-### Harness Leaderboard
-
-`integrations/hlb/oppi.patch` registers oppi as a hidden harness (`released: false`):
-- `hlb/data/oppi.ts`: the extension.
-- `HFOppi` in `hlb/harbor_ext/agents.py`: `HFPi`, plus the upload and `--extension`.
-- `"oppi": _pi` in `hlb/wiring.py`.
-- Entries in `harnesses.json` and `harness_settings.json`, the regenerated `docs/harness-settings.md`, and oppi added to the harness tests.
-
-The leaderboard's own tests pass with the patch applied. See `integrations/hlb/README.md`.
-
-## Tests
-
-- `tests/scenarios.py`: drives the same scripted tool calls through pi and oppi in a Linux container
-  (`tests/docker/Dockerfile`, Pi from the lock) against `tests/mock_llm.py`, and prints what the model saw.
-- `tests/harbor/`: Harbor job configs for pi vs oppi on TB-Lite tasks against a local model, plus results.
