@@ -41,6 +41,12 @@ SCENARIOS = {
                {"tool_calls": [bash("curl -s -o /dev/null -w '%{http_code}' localhost:8001; echo")]},
                {"content": "done"}],
         post="curl -s -o /dev/null -w 'after-exit:%{http_code}' localhost:8001 || echo after-exit:DEAD"),
+    # the same with node, which does not keep SIGINT ignored, so it stops: the result must not say it is still running
+    "timeout_stops_bg_node": dict(
+        setup="echo \"require('http').createServer((q, r) => r.end('ok')).listen(8002)\" > /app/server.js",
+        turns=[{"tool_calls": [bash("nohup node server.js > /tmp/s.log 2>&1 &\nsleep 60", timeout=3)]},
+               {"tool_calls": [bash("curl -s -o /dev/null -w '%{http_code}' localhost:8002; echo")]},
+               {"content": "done"}]),
     # no timeout given: oppi stops it at its default (OPPI_BASH_TIMEOUT=5 here), pi waits until the run is killed
     "hang_no_timeout": dict(
         turns=[{"tool_calls": [bash("echo begin; sleep 400")]}, {"content": "done"}],

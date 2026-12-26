@@ -5,7 +5,7 @@
  * runner only has to upload it. It replaces Pi's four default tools and its system prompt:
  *
  *   bash   default timeout, stated in the tool description and in the result; on timeout only the
- *          foreground command is stopped, background jobs (`cmd &`, nohup, setsid, daemons) keep
+ *          foreground command is stopped, most background jobs (`cmd &`, nohup, setsid, daemons) keep
  *          running; output goes to a file, so a chatty background job can neither block the call nor
  *          die of SIGPIPE; long output keeps 1/3 head + 2/3 tail, cut on line boundaries, with the
  *          full output saved and a `sed -n` hint; carriage-return progress bars are collapsed.
@@ -197,7 +197,7 @@ const signal = (pid: number, sig: NodeJS.Signals) => {
 	} catch {}
 };
 
-/** Stop the foreground part of a command: SIGINT to the group (background jobs ignore it), then SIGKILL what is left of the foreground. */
+/** Stop the foreground part of a command: SIGINT to the group (most background jobs ignore it; node does not), then SIGKILL what is left of the foreground. */
 async function stopForeground(pgid: number, exited: () => boolean): Promise<void> {
 	signal(-pgid, "SIGINT");
 	const deadline = Date.now() + KILL_GRACE_MS;
@@ -311,7 +311,7 @@ function bashTool() {
 	return {
 		name: "bash",
 		label: "bash",
-		description: `Run a bash command in a fresh shell in the working directory and return its combined stdout and stderr. Stopped after ${DEFAULT_TIMEOUT_S}s unless timeout is set; background jobs (cmd > log 2>&1 &) keep running. Output over ${MAX_OUTPUT_CHARS} chars keeps the start and end, and the full output is saved to a file.`,
+		description: `Run a bash command in a fresh shell in the working directory and return its combined stdout and stderr. Stopped after ${DEFAULT_TIMEOUT_S}s unless timeout is set; most background jobs (cmd > log 2>&1 &) keep running. Output over ${MAX_OUTPUT_CHARS} chars keeps the start and end, and the full output is saved to a file.`,
 		promptSnippet: "Run bash commands",
 		parameters: bashSchema,
 		prepareArguments: (args: unknown) => {
@@ -342,7 +342,7 @@ function bashTool() {
 			if (run.aborted) notes.push("[command aborted]");
 			else if (run.timedOut)
 				notes.push(
-					`[timed out after ${formatSeconds(timeoutS)}: the command was stopped; ${WIN ? "so were background jobs it started" : "background jobs it started are still running"}. If it needs longer, run it again with a larger timeout (seconds), or in the background (nohup CMD > /tmp/NAME.log 2>&1 &) and check the log.]`,
+					`[timed out after ${formatSeconds(timeoutS)}: the command was stopped; ${WIN ? "so were background jobs it started" : "background jobs it started may have stopped too, so check any you need"}. If it needs longer, run it again with a larger timeout (seconds), or in the background (nohup CMD > /tmp/NAME.log 2>&1 &) and check the log.]`,
 				);
 			else if (run.exitCode !== 0) notes.push(run.exitCode === null ? `[killed by ${run.signal}]` : `[exit code ${run.exitCode}]`);
 			if (!run.timedOut && run.seconds >= 30) notes.push(`[took ${formatSeconds(run.seconds)}]`);
