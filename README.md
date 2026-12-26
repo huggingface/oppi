@@ -2,6 +2,8 @@
 
 # oppi
 
+Checkout [the release blogpost](https://huggingface.co/blog/harness-hub/introducing-oppi-a-pi-plugin-optimized-for-the-har) to read more about how Oppi has been created!
+
 oppi is [Pi](https://github.com/earendil-works/pi) 1.2.0 plus one Pi extension (`extension/oppi.ts`). The extension
 replaces Pi's four tools and its system prompt. Each change comes from a finding in the Harness Leaderboard
 trajectories. Pi is installed exactly as the leaderboard installs it, from the same lockfile (`lock/`).
