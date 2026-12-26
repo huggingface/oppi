@@ -240,10 +240,10 @@ index 54afd88..55e3e16 100644
        "vendor": "Stencil Labs",
 diff --git a/hlb/data/oppi.ts b/hlb/data/oppi.ts
 new file mode 100644
-index 0000000..58486f0
+index 0000000..4c6b948
 --- /dev/null
 +++ b/hlb/data/oppi.ts
-@@ -0,0 +1,416 @@
+@@ -0,0 +1,444 @@
 +/**
 + * oppi: Pi with tools and a prompt rebuilt from the Harness Leaderboard trajectory findings.
 + *
@@ -460,14 +460,42 @@ index 0000000..58486f0
 +	outputFile: string;
 +}
 +
-+async function runShell(command: string, cwd: string, timeoutS: number, abort?: AbortSignal): Promise<ShellRun> {
++interface BashContext {
++	cwd?: string;
++	sessionManager?: { getSessionId(): string; getSessionFile(): string | undefined };
++	model?: { provider: string; id: string };
++	thinkingLevel?: string;
++}
++
++/** Match Pi's bash: expose this session's state, never that of a parent Pi session. */
++function sessionEnv(ctx: BashContext | undefined): NodeJS.ProcessEnv {
++	const env = { ...process.env };
++	delete env.PI_SESSION_ID;
++	delete env.PI_SESSION_FILE;
++	delete env.PI_PROVIDER;
++	delete env.PI_MODEL;
++	delete env.PI_REASONING_LEVEL;
++	if (ctx?.sessionManager) {
++		env.PI_SESSION_ID = ctx.sessionManager.getSessionId();
++		const sessionFile = ctx.sessionManager.getSessionFile();
++		if (sessionFile) env.PI_SESSION_FILE = sessionFile;
++		if (ctx.model) {
++			env.PI_PROVIDER = ctx.model.provider;
++			env.PI_MODEL = ctx.model.id;
++		}
++		if (ctx.thinkingLevel) env.PI_REASONING_LEVEL = ctx.thinkingLevel;
++	}
++	return env;
++}
++
++async function runShell(command: string, cwd: string, timeoutS: number, abort?: AbortSignal, baseEnv: NodeJS.ProcessEnv = process.env): Promise<ShellRun> {
 +	mkdirSync(OUTPUT_DIR, { recursive: true });
 +	const outputFile = join(OUTPUT_DIR, `run-${process.pid}-${++runCounter}.log`);
 +	const fd = openSync(outputFile, "w");
 +	const started = Date.now();
 +	// stdout and stderr go to a file, not a pipe: a background job that keeps the descriptor can
 +	// write to it forever without blocking this call or getting SIGPIPE when the call returns.
-+	const child = spawn("bash", ["-c", command], { cwd, detached: true, stdio: ["ignore", fd, fd], env: process.env });
++	const child = spawn("bash", ["-c", command], { cwd, detached: true, stdio: ["ignore", fd, fd], env: baseEnv });
 +	closeSync(fd);
 +	let exited = false;
 +	let timedOut = false;
@@ -545,7 +573,7 @@ index 0000000..58486f0
 +			if (out && typeof out.timeout === "string" && /^\d+(\.\d+)?$/.test(out.timeout)) out.timeout = Number(out.timeout);
 +			return requireArgs("bash", out, { command: "string", timeout: "seconds" }, ["command"]);
 +		},
-+		async execute(_id: string, params: { command: string; timeout?: number }, abort: AbortSignal | undefined, _onUpdate: unknown, ctx: { cwd?: string } | undefined) {
++		async execute(_id: string, params: { command: string; timeout?: number }, abort: AbortSignal | undefined, _onUpdate: unknown, ctx: BashContext | undefined) {
 +			const requested = params.timeout;
 +			if (requested !== undefined && (!Number.isFinite(requested) || requested <= 0)) {
 +				throw new Error(`Invalid timeout ${requested}: give a positive number of seconds (default ${DEFAULT_TIMEOUT_S}, max ${MAX_TIMEOUT_S}).`);
@@ -553,7 +581,7 @@ index 0000000..58486f0
 +			const timeoutS = Math.min(requested ?? DEFAULT_TIMEOUT_S, MAX_TIMEOUT_S);
 +			const cwd = ctx?.cwd || process.cwd();
 +			if (!existsSync(cwd)) throw new Error(`Working directory does not exist: ${cwd}`);
-+			const run = await runShell(params.command, cwd, timeoutS, abort);
++			const run = await runShell(params.command, cwd, timeoutS, abort, sessionEnv(ctx));
 +			let fullPath: string | undefined;
 +			let output = collapseCarriageReturns(run.output);
 +			if (output.length > MAX_OUTPUT_CHARS) {
