@@ -226,7 +226,35 @@ interface ShellRun {
 	outputFile: string;
 }
 
-async function runShell(command: string, cwd: string, timeoutS: number, abort?: AbortSignal): Promise<ShellRun> {
+interface BashContext {
+	cwd?: string;
+	sessionManager?: { getSessionId(): string; getSessionFile(): string | undefined };
+	model?: { provider: string; id: string };
+	thinkingLevel?: string;
+}
+
+/** Match Pi's bash: expose this session's state, never that of a parent Pi session. */
+function sessionEnv(ctx: BashContext | undefined): NodeJS.ProcessEnv {
+	const env = { ...process.env };
+	delete env.PI_SESSION_ID;
+	delete env.PI_SESSION_FILE;
+	delete env.PI_PROVIDER;
+	delete env.PI_MODEL;
+	delete env.PI_REASONING_LEVEL;
+	if (ctx?.sessionManager) {
+		env.PI_SESSION_ID = ctx.sessionManager.getSessionId();
+		const sessionFile = ctx.sessionManager.getSessionFile();
+		if (sessionFile) env.PI_SESSION_FILE = sessionFile;
+		if (ctx.model) {
+			env.PI_PROVIDER = ctx.model.provider;
+			env.PI_MODEL = ctx.model.id;
+		}
+		if (ctx.thinkingLevel) env.PI_REASONING_LEVEL = ctx.thinkingLevel;
+	}
+	return env;
+}
+
+async function runShell(command: string, cwd: string, timeoutS: number, abort?: AbortSignal, baseEnv: NodeJS.ProcessEnv = process.env): Promise<ShellRun> {
 	mkdirSync(OUTPUT_DIR, { recursive: true });
 	const outputFile = join(OUTPUT_DIR, `run-${process.pid}-${++runCounter}.log`);
 	const fd = openSync(outputFile, "w");
@@ -237,7 +265,7 @@ async function runShell(command: string, cwd: string, timeoutS: number, abort?: 
 	const viaStdin = commandTransport === "stdin"; // the legacy WSL bash.exe launcher mangles -c quoting
 	const viaEnv = commandTransport === "env"; // Git Bash / MSYS2 / Cygwin reads command from PI_BASH_COMMAND (avoids Cygwin 8 KB / newline argv truncation)
 	const spawnArgs = viaStdin || viaEnv ? args : [...args, command];
-	const env = viaEnv ? { ...process.env, PI_BASH_COMMAND: command } : process.env;
+	const env = viaEnv ? { ...baseEnv, PI_BASH_COMMAND: command } : baseEnv;
 	const child = spawn(shell, spawnArgs, { cwd, detached: !WIN, windowsHide: true, stdio: [viaStdin ? "pipe" : "ignore", fd, fd], env });
 	closeSync(fd);
 	if (viaStdin) child.stdin?.on("error", () => {}).end(command);
@@ -319,7 +347,7 @@ function bashTool() {
 			if (out && typeof out.timeout === "string" && /^\d+(\.\d+)?$/.test(out.timeout)) out.timeout = Number(out.timeout);
 			return requireArgs("bash", out, { command: "string", timeout: "seconds" }, ["command"]);
 		},
-		async execute(_id: string, params: { command: string; timeout?: number }, abort: AbortSignal | undefined, _onUpdate: unknown, ctx: { cwd?: string } | undefined) {
+		async execute(_id: string, params: { command: string; timeout?: number }, abort: AbortSignal | undefined, _onUpdate: unknown, ctx: BashContext | undefined) {
 			const requested = params.timeout;
 			if (requested !== undefined && (!Number.isFinite(requested) || requested <= 0)) {
 				throw new Error(`Invalid timeout ${requested}: give a positive number of seconds (default ${DEFAULT_TIMEOUT_S}, max ${MAX_TIMEOUT_S}).`);
@@ -327,7 +355,7 @@ function bashTool() {
 			const timeoutS = Math.min(requested ?? DEFAULT_TIMEOUT_S, MAX_TIMEOUT_S);
 			const cwd = ctx?.cwd || process.cwd();
 			if (!existsSync(cwd)) throw new Error(`Working directory does not exist: ${cwd}`);
-			const run = await runShell(params.command, cwd, timeoutS, abort);
+			const run = await runShell(params.command, cwd, timeoutS, abort, sessionEnv(ctx));
 			let fullPath: string | undefined;
 			let output = collapseCarriageReturns(run.output);
 			if (output.length > MAX_OUTPUT_CHARS) {
