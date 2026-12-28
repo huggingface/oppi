@@ -227,6 +227,18 @@ interface ShellRun {
 }
 
 async function runShell(command: string, cwd: string, timeoutS: number, abort?: AbortSignal): Promise<ShellRun> {
+	// An already-aborted signal never fires another abort event. Do not start the command.
+	if (abort?.aborted) {
+		return {
+			exitCode: null,
+			signal: null,
+			timedOut: false,
+			aborted: true,
+			seconds: 0,
+			output: "",
+			outputFile: "",
+		};
+	}
 	mkdirSync(OUTPUT_DIR, { recursive: true });
 	const outputFile = join(OUTPUT_DIR, `run-${process.pid}-${++runCounter}.log`);
 	const fd = openSync(outputFile, "w");

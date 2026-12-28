@@ -243,7 +243,7 @@ new file mode 100644
 index 0000000..58486f0
 --- /dev/null
 +++ b/hlb/data/oppi.ts
-@@ -0,0 +1,416 @@
+@@ -0,0 +1,428 @@
 +/**
 + * oppi: Pi with tools and a prompt rebuilt from the Harness Leaderboard trajectory findings.
 + *
@@ -461,6 +461,18 @@ index 0000000..58486f0
 +}
 +
 +async function runShell(command: string, cwd: string, timeoutS: number, abort?: AbortSignal): Promise<ShellRun> {
++	// An already-aborted signal never fires another abort event. Do not start the command.
++	if (abort?.aborted) {
++		return {
++			exitCode: null,
++			signal: null,
++			timedOut: false,
++			aborted: true,
++			seconds: 0,
++			output: "",
++			outputFile: "",
++		};
++	}
 +	mkdirSync(OUTPUT_DIR, { recursive: true });
 +	const outputFile = join(OUTPUT_DIR, `run-${process.pid}-${++runCounter}.log`);
 +	const fd = openSync(outputFile, "w");
