@@ -323,7 +323,9 @@ async function runShell(command: string, cwd: string, timeoutS: number, abort?: 
 }
 
 function formatSeconds(s: number): string {
-	return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, "0")}s`;
+	if (s < 59.95) return `${s.toFixed(1)}s`;
+	const total = Math.round(s); // round before splitting, so 119.996 is 2m00s, not 1m60s
+	return `${Math.floor(total / 60)}m${String(total % 60).padStart(2, "0")}s`;
 }
 
 // ---------------------------------------------------------------------------------------------
