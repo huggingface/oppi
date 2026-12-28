@@ -95,3 +95,22 @@ test("bash drops inherited session variables that the current session does not h
 	});
 	for (const name of names) assert.equal(process.env[name], "parent");
 });
+
+test("bash reports a long run that rounds up to a whole minute as the next minute", async () => {
+	const realNow = Date.now;
+	try {
+		for (const [elapsedMs, expected] of [
+			[59960, "[took 1m00s]"],
+			[119996, "[took 2m00s]"],
+			[120600, "[took 2m01s]"],
+		]) {
+			let calls = 0;
+			Date.now = () => (calls++ === 0 ? 1000 : 1000 + elapsedMs);
+			const result = await bash.execute("test", { command: "true" }, undefined, undefined, { cwd: dir });
+			assert.equal(result.isError, false, result.content[0].text);
+			assert.ok(result.content[0].text.endsWith(expected), result.content[0].text);
+		}
+	} finally {
+		Date.now = realNow;
+	}
+});
