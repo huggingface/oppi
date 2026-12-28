@@ -410,6 +410,8 @@ const editSchema = Type.Object({
 	edits: Type.Array(Type.Object({ oldText: Type.String(), newText: Type.String() })),
 });
 
+const EDIT_ALIASES = { old_string: "oldText", new_string: "newText", old_str: "oldText", new_str: "newText", old: "oldText", new: "newText" };
+
 function editTool(cwd: string) {
 	const base = createEditToolDefinition(cwd);
 	return {
@@ -418,10 +420,17 @@ function editTool(cwd: string) {
 		description:
 			"Edit one file by exact text replacement. Each edits[].oldText must match exactly once in the original file (keep it small but unique); edits must not overlap. Put all changes to one file in a single call. The result shows the changed lines.",
 		prepareArguments: (args: unknown) => {
-			let out = alias(args, PATH_ALIASES) as Record<string, any>;
-			out = alias(out, { old_string: "oldText", new_string: "newText", old_str: "oldText", new_str: "newText", old: "oldText", new: "newText" }) as Record<string, any>;
-			if (Array.isArray(out?.edits))
-				out.edits = out.edits.map((e: unknown) => alias(e, { old_string: "oldText", new_string: "newText", old_str: "oldText", new_str: "newText", old: "oldText", new: "newText" }));
+			const out = alias(args, { ...PATH_ALIASES, ...EDIT_ALIASES }) as Record<string, any>;
+			// Pi accepts a single replacement or JSON-encoded edits. Normalize aliases
+			// before Pi checks a single object for oldText and newText.
+			if (typeof out?.edits === "string") {
+				try {
+					const parsed = JSON.parse(out.edits);
+					if (parsed && typeof parsed === "object") out.edits = parsed;
+				} catch {} // Leave malformed input to Pi's validator.
+			}
+			if (Array.isArray(out?.edits)) out.edits = out.edits.map((e: unknown) => alias(e, EDIT_ALIASES));
+			else if (out?.edits) out.edits = alias(out.edits, EDIT_ALIASES);
 			const prepared = base.prepareArguments ? base.prepareArguments(out) : out;
 			return requireArgs("edit", prepared, { path: "string", edits: "list of {oldText, newText}" }, ["path", "edits"]);
 		},
