@@ -423,14 +423,18 @@ function editTool(cwd: string) {
 			const out = alias(args, { ...PATH_ALIASES, ...EDIT_ALIASES }) as Record<string, any>;
 			// Pi accepts a single replacement or JSON-encoded edits. Normalize aliases
 			// before Pi checks a single object for oldText and newText.
-			if (typeof out?.edits === "string") {
+			let edits = out?.edits;
+			if (typeof edits === "string") {
 				try {
-					const parsed = JSON.parse(out.edits);
-					if (parsed && typeof parsed === "object") out.edits = parsed;
+					edits = JSON.parse(edits);
 				} catch {} // Leave malformed input to Pi's validator.
 			}
-			if (Array.isArray(out?.edits)) out.edits = out.edits.map((e: unknown) => alias(e, EDIT_ALIASES));
-			else if (out?.edits) out.edits = alias(out.edits, EDIT_ALIASES);
+			if (Array.isArray(edits)) {
+				out.edits = edits.map((e: unknown) => alias(e, EDIT_ALIASES));
+			} else if (edits && typeof edits === "object") {
+				const edit = alias(edits, EDIT_ALIASES) as Record<string, unknown>;
+				if (typeof edit.oldText === "string" && typeof edit.newText === "string") out.edits = edit;
+			}
 			const prepared = base.prepareArguments ? base.prepareArguments(out) : out;
 			return requireArgs("edit", prepared, { path: "string", edits: "list of {oldText, newText}" }, ["path", "edits"]);
 		},

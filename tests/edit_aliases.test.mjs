@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 registerHooks({
 	resolve(specifier, context, nextResolve) {
-		if (["@earendil-works/pi-coding-agent", "typebox", "typebox/value"].includes(specifier)) {
+		if (["@earendil-works/pi-coding-agent", "@earendil-works/pi-ai", "typebox", "typebox/value"].includes(specifier)) {
 			return nextResolve(specifier, { ...context, parentURL: new URL("../lock/package.json", import.meta.url).href });
 		}
 		return nextResolve(specifier, context);
@@ -16,6 +16,7 @@ registerHooks({
 });
 const { default: oppi } = await import("../extension/oppi.ts");
 const { Check } = await import("typebox/value");
+const { validateToolArguments } = await import("@earendil-works/pi-ai");
 let edit;
 oppi({
 	registerTool(tool) {
@@ -57,4 +58,17 @@ test("canonical fields take precedence and malformed edits still fail validation
 test("top-level aliases still go through Pi's single-edit preparation", () => {
 	const args = edit.prepareArguments({ filename: "numbers.txt", old: "one", new: "" });
 	assert.deepEqual(args, { path: "numbers.txt", edits: [{ oldText: "one", newText: "" }] });
+});
+
+test("single edits with non-string replacements still fail Pi validation", () => {
+	for (const value of [null, false, 2]) {
+		for (const edits of [
+			JSON.stringify({ oldText: "one", newText: value }),
+			JSON.stringify({ old_string: "one", new_string: value }),
+			{ old_string: "one", new_string: value },
+		]) {
+			const args = edit.prepareArguments({ path: "numbers.txt", edits });
+			assert.throws(() => validateToolArguments(edit, { name: "edit", arguments: args }), /Validation failed/);
+		}
+	}
 });
