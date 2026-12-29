@@ -240,10 +240,10 @@ index 54afd88..b3e6ff1 100644
        "vendor": "Stencil Labs",
 diff --git a/hlb/data/oppi.ts b/hlb/data/oppi.ts
 new file mode 100644
-index 0000000..1838063
+index 0000000..5c55de7
 --- /dev/null
 +++ b/hlb/data/oppi.ts
-@@ -0,0 +1,462 @@
+@@ -0,0 +1,461 @@
 +/**
 + * oppi: Pi with tools and a prompt rebuilt from the Harness Leaderboard trajectory findings.
 + *
@@ -638,8 +638,6 @@ index 0000000..1838063
 +
 +const EDIT_ALIASES = { old_string: "oldText", new_string: "newText", old_str: "oldText", new_str: "newText", old: "oldText", new: "newText" };
 +
-+// Pi can coerce a replacement like null to the literal text "null". Only
-+// expand aliases for newly supported shapes if both fields are strings.
 +function aliasedEdit(value: unknown) {
 +	const edit = alias(value, EDIT_ALIASES) as Record<string, unknown> | null;
 +	return typeof edit?.oldText === "string" && typeof edit.newText === "string" ? edit : undefined;
@@ -654,17 +652,18 @@ index 0000000..1838063
 +			"Edit one file by exact text replacement. Each edits[].oldText must match exactly once in the original file (keep it small but unique); edits must not overlap. Put all changes to one file in a single call. The result shows the changed lines.",
 +		prepareArguments: (args: unknown) => {
 +			const out = alias(args, { ...PATH_ALIASES, ...EDIT_ALIASES }) as Record<string, any>;
-+			if (Array.isArray(out?.edits)) {
-+				out.edits = out.edits.map((e: unknown) => alias(e, EDIT_ALIASES));
-+			} else if (typeof out?.edits === "string") {
++			let edits = out?.edits;
++			if (typeof edits === "string") {
 +				try {
-+					const parsed = JSON.parse(out.edits);
-+					out.edits = Array.isArray(parsed)
-+						? parsed.map((e: unknown) => aliasedEdit(e) ?? e)
-+						: aliasedEdit(parsed) ?? out.edits;
++					edits = JSON.parse(edits);
 +				} catch {} // Leave malformed input to Pi's validator.
-+			} else if (out?.edits) {
-+				out.edits = aliasedEdit(out.edits) ?? out.edits;
++			}
++			if (Array.isArray(edits)) {
++				// Expanding just the valid aliases can let Pi coerce a sibling's null to "null".
++				const mapped = edits.map(aliasedEdit);
++				if (mapped.every(Boolean)) out.edits = mapped;
++			} else if (edits) {
++				out.edits = aliasedEdit(edits) ?? out.edits;
 +			}
 +			const prepared = base.prepareArguments ? base.prepareArguments(out) : out;
 +			return requireArgs("edit", prepared, { path: "string", edits: "list of {oldText, newText}" }, ["path", "edits"]);

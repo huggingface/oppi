@@ -33,6 +33,7 @@ for (const [name, edits, expected] of [
 	["JSON object", JSON.stringify(first), "1 two"],
 	["array", [first, second], "1 2"],
 	["JSON array", JSON.stringify([first, second]), "1 2"],
+	["mixed JSON array", JSON.stringify([first, { oldText: "two", newText: "2" }]), "1 2"],
 ]) {
 	test(`edit accepts replacement aliases in ${name} form`, async (t) => {
 		const cwd = mkdtempSync(join(tmpdir(), "oppi-edit-"));
@@ -60,7 +61,12 @@ test("top-level aliases still go through Pi's single-edit preparation", () => {
 	assert.deepEqual(args, { path: "numbers.txt", edits: [{ oldText: "one", newText: "" }] });
 });
 
-test("Pi rejects non-string replacements in single and JSON-encoded alias edits", () => {
+function assertRejected(edits) {
+	const args = edit.prepareArguments({ path: "numbers.txt", edits });
+	assert.throws(() => validateToolArguments(edit, { name: "edit", arguments: args }), /Validation failed/);
+}
+
+test("Pi rejects non-string replacements in single and batched alias edits", () => {
 	for (const value of [null, false, 2]) {
 		for (const edits of [
 			JSON.stringify({ oldText: "one", newText: value }),
@@ -68,9 +74,28 @@ test("Pi rejects non-string replacements in single and JSON-encoded alias edits"
 			JSON.stringify([{ old_string: "one", new_string: value }]),
 			JSON.stringify([{ old: value, new: "1" }]),
 			{ old_string: "one", new_string: value },
+			[{ old_string: "one", new_string: value }],
 		]) {
-			const args = edit.prepareArguments({ path: "numbers.txt", edits });
-			assert.throws(() => validateToolArguments(edit, { name: "edit", arguments: args }), /Validation failed/);
+			assertRejected(edits);
 		}
+	}
+});
+
+test("a malformed sibling prevents alias expansion for the whole batch", () => {
+	for (const key of ["oldText", "newText"]) {
+		for (const value of [null, false, 2]) {
+			const invalid = { oldText: "two", newText: "2", [key]: value };
+			for (const rows of [[first, invalid], [invalid, first]]) {
+				assertRejected(JSON.stringify(rows));
+				assertRejected(rows);
+			}
+		}
+	}
+});
+
+test("canonical arrays still go to Pi unchanged", () => {
+	const rows = [{ oldText: "two", newText: null }];
+	for (const edits of [rows, JSON.stringify(rows)]) {
+		assert.deepEqual(edit.prepareArguments({ path: "numbers.txt", edits }).edits, rows);
 	}
 });
