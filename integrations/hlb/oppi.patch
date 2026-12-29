@@ -1,5 +1,5 @@
 diff --git a/docs/harness-settings.md b/docs/harness-settings.md
-index edeacad..fa31e98 100644
+index edeacad..85d5844 100644
 --- a/docs/harness-settings.md
 +++ b/docs/harness-settings.md
 @@ -37,6 +37,7 @@ Every harness with an option for the input the route's model takes gets it (colu
@@ -102,7 +102,7 @@ index edeacad..fa31e98 100644
  - permissions: oh-my-pi v18.18.0 docs/approval-mode.md (tools.approvalMode default yolo); hlb/harbor_ext/agents.py HFOhMyPi
  - loop: oh-my-pi v18.18.0 --help, docs/settings.md (advisor.enabled false)
  
-+**oppi** (1.2.0+oppi.64b7573)
++**oppi** (1.2.0+oppi.ac2bf98)
 +
 +- context_window: @earendil-works/pi-coding-agent@1.2.0 dist/core/provider-composer.js:109 (contextWindow ?? 128000); Harbor pi.py _build_custom_models_json sets no contextWindow, HFPi adds it; Joel, 2026-11-07 (fix forward, no re-run)
 +- output_limit: provider-composer.js:110 (maxTokens ?? 16384); @earendil-works/pi-ai@1.2.0 dist/api/simple-options.js clampMaxTokensToContext (CONTEXT_SAFETY_TOKENS 4096) in buildBaseOptions; dist/utils/estimate.js (last call's reported usage plus 3.5 characters per token for the messages after it, system prompt and tools included); meter: 16,384 on 24,230 of 25,638 sampled board calls
@@ -206,7 +206,7 @@ index ce2152d..f43ed07 100644
      "context_window": {
        "given": true,
 diff --git a/hlb/data/harnesses.json b/hlb/data/harnesses.json
-index 54afd88..b3e6ff1 100644
+index 54afd88..b9f2023 100644
 --- a/hlb/data/harnesses.json
 +++ b/hlb/data/harnesses.json
 @@ -15,6 +15,7 @@
@@ -225,7 +225,7 @@ index 54afd88..b3e6ff1 100644
 +      "display": "oppi",
 +      "vendor": "Hugging Face",
 +      "color": "#7C3AED", "logo": "oppi.svg",
-+      "version": "1.2.0+oppi.64b7573",
++      "version": "1.2.0+oppi.ac2bf98",
 +      "released": false,
 +      "lens": null,
 +      "class": "hlb.harbor_ext.agents:HFOppi",
