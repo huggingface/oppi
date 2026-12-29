@@ -60,11 +60,13 @@ test("top-level aliases still go through Pi's single-edit preparation", () => {
 	assert.deepEqual(args, { path: "numbers.txt", edits: [{ oldText: "one", newText: "" }] });
 });
 
-test("single edits with non-string replacements still fail Pi validation", () => {
+test("Pi rejects non-string replacements in single and JSON-encoded alias edits", () => {
 	for (const value of [null, false, 2]) {
 		for (const edits of [
 			JSON.stringify({ oldText: "one", newText: value }),
 			JSON.stringify({ old_string: "one", new_string: value }),
+			JSON.stringify([{ old_string: "one", new_string: value }]),
+			JSON.stringify([{ old: value, new: "1" }]),
 			{ old_string: "one", new_string: value },
 		]) {
 			const args = edit.prepareArguments({ path: "numbers.txt", edits });

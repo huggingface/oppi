@@ -412,6 +412,13 @@ const editSchema = Type.Object({
 
 const EDIT_ALIASES = { old_string: "oldText", new_string: "newText", old_str: "oldText", new_str: "newText", old: "oldText", new: "newText" };
 
+// Pi can coerce a replacement like null to the literal text "null". Only
+// expand aliases for newly supported shapes if both fields are strings.
+function aliasedEdit(value: unknown) {
+	const edit = alias(value, EDIT_ALIASES) as Record<string, unknown> | null;
+	return typeof edit?.oldText === "string" && typeof edit.newText === "string" ? edit : undefined;
+}
+
 function editTool(cwd: string) {
 	const base = createEditToolDefinition(cwd);
 	return {
@@ -421,19 +428,17 @@ function editTool(cwd: string) {
 			"Edit one file by exact text replacement. Each edits[].oldText must match exactly once in the original file (keep it small but unique); edits must not overlap. Put all changes to one file in a single call. The result shows the changed lines.",
 		prepareArguments: (args: unknown) => {
 			const out = alias(args, { ...PATH_ALIASES, ...EDIT_ALIASES }) as Record<string, any>;
-			// Pi accepts a single replacement or JSON-encoded edits. Normalize aliases
-			// before Pi checks a single object for oldText and newText.
-			let edits = out?.edits;
-			if (typeof edits === "string") {
+			if (Array.isArray(out?.edits)) {
+				out.edits = out.edits.map((e: unknown) => alias(e, EDIT_ALIASES));
+			} else if (typeof out?.edits === "string") {
 				try {
-					edits = JSON.parse(edits);
+					const parsed = JSON.parse(out.edits);
+					out.edits = Array.isArray(parsed)
+						? parsed.map((e: unknown) => aliasedEdit(e) ?? e)
+						: aliasedEdit(parsed) ?? out.edits;
 				} catch {} // Leave malformed input to Pi's validator.
-			}
-			if (Array.isArray(edits)) {
-				out.edits = edits.map((e: unknown) => alias(e, EDIT_ALIASES));
-			} else if (edits && typeof edits === "object") {
-				const edit = alias(edits, EDIT_ALIASES) as Record<string, unknown>;
-				if (typeof edit.oldText === "string" && typeof edit.newText === "string") out.edits = edit;
+			} else if (out?.edits) {
+				out.edits = aliasedEdit(out.edits) ?? out.edits;
 			}
 			const prepared = base.prepareArguments ? base.prepareArguments(out) : out;
 			return requireArgs("edit", prepared, { path: "string", edits: "list of {oldText, newText}" }, ["path", "edits"]);
