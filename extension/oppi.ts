@@ -410,6 +410,13 @@ const editSchema = Type.Object({
 	edits: Type.Array(Type.Object({ oldText: Type.String(), newText: Type.String() })),
 });
 
+const EDIT_ALIASES = { old_string: "oldText", new_string: "newText", old_str: "oldText", new_str: "newText", old: "oldText", new: "newText" };
+
+function aliasedEdit(value: unknown) {
+	const edit = alias(value, EDIT_ALIASES) as Record<string, unknown> | null;
+	return typeof edit?.oldText === "string" && typeof edit.newText === "string" ? edit : undefined;
+}
+
 function editTool(cwd: string) {
 	const base = createEditToolDefinition(cwd);
 	return {
@@ -418,10 +425,20 @@ function editTool(cwd: string) {
 		description:
 			"Edit one file by exact text replacement. Each edits[].oldText must match exactly once in the original file (keep it small but unique); edits must not overlap. Put all changes to one file in a single call. The result shows the changed lines.",
 		prepareArguments: (args: unknown) => {
-			let out = alias(args, PATH_ALIASES) as Record<string, any>;
-			out = alias(out, { old_string: "oldText", new_string: "newText", old_str: "oldText", new_str: "newText", old: "oldText", new: "newText" }) as Record<string, any>;
-			if (Array.isArray(out?.edits))
-				out.edits = out.edits.map((e: unknown) => alias(e, { old_string: "oldText", new_string: "newText", old_str: "oldText", new_str: "newText", old: "oldText", new: "newText" }));
+			const out = alias(args, { ...PATH_ALIASES, ...EDIT_ALIASES }) as Record<string, any>;
+			let edits = out?.edits;
+			if (typeof edits === "string") {
+				try {
+					edits = JSON.parse(edits);
+				} catch {} // Leave malformed input to Pi's validator.
+			}
+			if (Array.isArray(edits)) {
+				// Expanding just the valid aliases can let Pi coerce a sibling's null to "null".
+				const mapped = edits.map(aliasedEdit);
+				if (mapped.every(Boolean)) out.edits = mapped;
+			} else if (edits) {
+				out.edits = aliasedEdit(edits) ?? out.edits;
+			}
 			const prepared = base.prepareArguments ? base.prepareArguments(out) : out;
 			return requireArgs("edit", prepared, { path: "string", edits: "list of {oldText, newText}" }, ["path", "edits"]);
 		},
