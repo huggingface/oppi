@@ -7,8 +7,8 @@ Checkout [the release blogpost](https://huggingface.co/blog/harness-hub/introduc
 oppi is a plain JavaScript pi-blood extension (`extension/oppi.js`) reworked from the Harness Leaderboard
 trajectory findings. It needs no build step and no Node APIs: pi-blood runs it in its embedded QuickJS engine.
 The extension replaces pi-blood's four built-in tools and its system prompt. Each change comes from a finding in
-the Harness Leaderboard trajectories. The original Pi 1.2.0 lockfile (`lock/`) and test assets stay in the repo for
-reference.
+the Harness Leaderboard trajectories. The original TypeScript Pi extension is kept at `extension/oppi.ts` for Pi
+users, and the Pi 1.2.0 lockfile (`lock/`) and test assets stay in the repo for reference.
 
 The model, compaction, reasoning replay, sessions and JSON output all stay the host agent's. On the leaderboard, Pi
 was already among the cheapest harnesses and replays reasoning, so oppi starts from it and changes only the tools
@@ -46,7 +46,8 @@ cp extension/oppi.js ~/.pi-blood/extensions/oppi.js   # then /reload in pi-blood
 
 `bin/oppi` is a small launcher that runs `pi-blood --extension extension/oppi.js` with any pi-blood flag.
 The repository is also a pi-blood package (`package.json`, `pi.extensions`): `pi-blood install <path-to-this-repo>`
-loads `extension/oppi.js`.
+loads `extension/oppi.js`. Pi 1.2.0 keeps using the TypeScript extension directly:
+`pi --extension extension/oppi.ts`.
 
 Settings (environment): `OPPI_BASH_TIMEOUT` (seconds, default 300), `OPPI_MAX_OUTPUT_CHARS` (default 12000),
 `OPPI_OUTPUT_DIR` (default `<temp>/oppi-output` on Windows, `/tmp/oppi-output` elsewhere).
