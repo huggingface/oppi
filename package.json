@@ -1,14 +1,10 @@
 {
   "name": "@huggingface/oppi",
   "version": "0.1.0",
-  "description": "Pi with tools and a system prompt reworked from Harness Leaderboard trajectory findings",
+  "description": "pi-blood extension with tools and a system prompt reworked from Harness Leaderboard trajectory findings",
   "repository": { "type": "git", "url": "git+https://github.com/huggingface/oppi.git" },
-  "keywords": ["pi-package", "pi-extension", "coding-agent"],
+  "keywords": ["pi-package", "pi-extension", "pi-blood", "coding-agent"],
   "type": "module",
-  "files": ["extension/oppi.ts", "README.md"],
-  "pi": { "extensions": ["./extension/oppi.ts"] },
-  "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
-  }
+  "files": ["extension/oppi.js", "extension/oppi.ts", "README.md"],
+  "pi": { "extensions": ["./extension/oppi.js"] }
 }

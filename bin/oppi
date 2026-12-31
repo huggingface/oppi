@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# oppi = pi + the oppi extension. Every pi argument works (oppi --print "task", oppi --provider ..., ...).
+# oppi for pi-blood = pi-blood --extension extension/oppi.js; every pi-blood argument works.
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")" && pwd)"
-pi_bin="${OPPI_PI:-$(command -v pi)}"
-[ -x "$here/../lock/node_modules/.bin/pi" ] && pi_bin="$here/../lock/node_modules/.bin/pi"
-exec "$pi_bin" --extension "$here/../extension/oppi.ts" "$@"
+pi_blood_bin="${OPPI_PI_BLOOD:-$(command -v pi-blood)}"
+exec "$pi_blood_bin" --extension "$here/../extension/oppi.js" "$@"

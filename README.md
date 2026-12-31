@@ -4,12 +4,14 @@
 
 Checkout [the release blogpost](https://huggingface.co/blog/harness-hub/introducing-oppi-a-pi-plugin-optimized-for-the-har) to read more about how Oppi has been created!
 
-oppi is [Pi](https://github.com/earendil-works/pi) 1.2.0 plus one Pi extension (`extension/oppi.ts`). The extension
-replaces Pi's four tools and its system prompt. Each change comes from a finding in the Harness Leaderboard
-trajectories. Pi is installed exactly as the leaderboard installs it, from the same lockfile (`lock/`).
+oppi is a plain JavaScript pi-blood extension (`extension/oppi.js`) reworked from the Harness Leaderboard
+trajectory findings. It needs no build step and no Node APIs: pi-blood runs it in its embedded QuickJS engine.
+The extension replaces pi-blood's four built-in tools and its system prompt. Each change comes from a finding in
+the Harness Leaderboard trajectories. The original TypeScript Pi extension is kept at `extension/oppi.ts` for Pi
+users, and the Pi 1.2.0 lockfile (`lock/`) and test assets stay in the repo for reference.
 
-The model, compaction, reasoning replay, sessions and JSON output all stay Pi's. On the leaderboard, Pi is
-already among the cheapest harnesses and replays reasoning, so oppi starts from it and changes only the tools
+The model, compaction, reasoning replay, sessions and JSON output all stay the host agent's. On the leaderboard, Pi
+was already among the cheapest harnesses and replays reasoning, so oppi starts from it and changes only the tools
 and the prompt.
 
 ## What changes, and why
@@ -35,22 +37,21 @@ text-only notice (`[Current model does not support images…]`), and the edit ma
 
 ## Use
 
-```bash
-cd lock && npm ci --ignore-scripts && cd ..     # Pi 1.2.0 from the leaderboard's lockfile
-bin/oppi --print "fix the failing test"         # any pi flag works; it is pi --extension extension/oppi.ts
-```
-
-### As a Pi package
-
-oppi is also a Pi package (`package.json`, `pi.extensions`), so an existing Pi install can load it:
+Load it for one run, or copy it into pi-blood's extension directory:
 
 ```bash
-pi -e git:github.com/huggingface/oppi           # one run, nothing saved
-pi install --local git:github.com/huggingface/oppi@v0.1.0   # this project only (.pi/settings.json)
+pi-blood -e extension/oppi.js --print "fix the failing test"
+cp extension/oppi.js ~/.pi-blood/extensions/oppi.js   # then /reload in pi-blood
 ```
 
-oppi replaces Pi's tools and system prompt, so a personal (global) `pi install` changes every Pi session;
-prefer `-e` or `--local`. Pi's own packages are `peerDependencies` (`"*"`): Pi provides them to extensions.
+`bin/oppi` is a small launcher that runs `pi-blood --extension extension/oppi.js` with any pi-blood flag.
+The repository is also a pi-blood package (`package.json`, `pi.extensions`): `pi-blood install <path-to-this-repo>`
+loads `extension/oppi.js`. Pi 1.2.0 keeps using the TypeScript extension directly:
+`pi --extension extension/oppi.ts`.
 
 Settings (environment): `OPPI_BASH_TIMEOUT` (seconds, default 300), `OPPI_MAX_OUTPUT_CHARS` (default 12000),
-`OPPI_OUTPUT_DIR` (default `/tmp/oppi-output`).
+`OPPI_OUTPUT_DIR` (default `<temp>/oppi-output` on Windows, `/tmp/oppi-output` elsewhere).
+
+On Windows pi-blood needs an absolute shell path: `shellPath` from pi-blood's `settings.json` is used, else Git Bash
+is found with `where bash` (or `cygpath`). Timeouts stop the command's whole process tree there, background jobs
+included; on Linux/macOS only the foreground is stopped and background jobs keep running.
