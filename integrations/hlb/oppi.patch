@@ -240,10 +240,10 @@ index 54afd88..55e3e16 100644
        "vendor": "Stencil Labs",
 diff --git a/hlb/data/oppi.ts b/hlb/data/oppi.ts
 new file mode 100644
-index 0000000..4c6b948
+index 0000000..32e6528
 --- /dev/null
 +++ b/hlb/data/oppi.ts
-@@ -0,0 +1,444 @@
+@@ -0,0 +1,445 @@
 +/**
 + * oppi: Pi with tools and a prompt rebuilt from the Harness Leaderboard trajectory findings.
 + *
@@ -290,7 +290,7 @@ index 0000000..4c6b948
 +// System prompt
 +// ---------------------------------------------------------------------------------------------
 +
-+export function systemPrompt(cwd: string, contextFiles: { path: string; content: string }[] = []): string {
++export function systemPrompt(cwd: string, contextFiles: { path: string; content: string }[] = [], append?: string): string {
 +	const parts = [
 +		`You are oppi, an autonomous coding agent working in a terminal. No one will answer questions: work until the task is fully done, verify the result, then reply with a short summary.
 +
@@ -303,6 +303,7 @@ index 0000000..4c6b948
 +
 +Use the facts the task and its files give you (dates, versions, paths, data) over your own assumptions.`,
 +	];
++	if (append) parts.push(append); // --append-system-prompt, APPEND_SYSTEM.md
 +	for (const file of contextFiles) parts.push(`Instructions from ${file.path}:\n${file.content}`);
 +	parts.push(`Working directory: ${cwd}`);
 +	return parts.join("\n\n");
@@ -685,7 +686,7 @@ index 0000000..4c6b948
 +	pi.registerTool(writeTool(cwd) as any);
 +	pi.on("before_agent_start", (event: any, ctx: any) => {
 +		const options = event.systemPromptOptions ?? {};
-+		return { systemPrompt: systemPrompt((options.cwd ?? ctx?.cwd ?? cwd).replace(/\\/g, "/"), options.contextFiles ?? []) };
++		return { systemPrompt: systemPrompt((options.cwd ?? ctx?.cwd ?? cwd).replace(/\\/g, "/"), options.contextFiles ?? [], options.appendSystemPrompt) };
 +	});
 +}
 diff --git a/hlb/harbor_ext/agents.py b/hlb/harbor_ext/agents.py
