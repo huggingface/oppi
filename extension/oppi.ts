@@ -122,6 +122,12 @@ export function collapseCarriageReturns(text: string): string {
 
 const countLines = (text: string) => (text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0));
 
+function splitsSurrogatePair(text: string, index: number): boolean {
+	const high = text.charCodeAt(index - 1);
+	const low = text.charCodeAt(index);
+	return high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff;
+}
+
 /**
  * Cut `text` to about `limit` chars, keeping 1/3 head and 2/3 tail on line boundaries, with a marker
  * in the middle. `fullPath` is where the complete output is saved.
@@ -136,11 +142,13 @@ export function truncateMiddle(text: string, limit: number, fullPath?: string): 
 	let tailStart = text.indexOf("\n", text.length - tailBudget);
 	if (tailStart === -1 || tailStart - (text.length - tailBudget) > tailBudget / 2) tailStart = text.length - tailBudget;
 	else tailStart += 1;
+	if (splitsSurrogatePair(text, headEnd)) headEnd--;
+	if (splitsSurrogatePair(text, tailStart)) tailStart++;
 	const head = text.slice(0, headEnd);
 	const tail = text.slice(tailStart);
 	const firstOmitted = countLines(head) + (head.endsWith("\n") || head === "" ? 1 : 0);
 	const totalLines = countLines(text);
-	const lastOmitted = totalLines - countLines(tail) + (tail.startsWith("\n") ? 0 : text[tailStart - 1] === "\n" ? 0 : 1);
+	const lastOmitted = totalLines - countLines(tail) + (tail === "" || tail.startsWith("\n") ? 0 : text[tailStart - 1] === "\n" ? 0 : 1);
 	const omittedChars = tailStart - headEnd;
 	const where = fullPath
 		? ` Full output (${totalLines} lines): ${fullPath}. Search it with grep -n PATTERN ${fullPath}, or print a range with sed -n 'START,ENDp' ${fullPath}.`
@@ -428,7 +436,8 @@ function editTool(cwd: string) {
 		async execute(id: string, params: any, abort: any, onUpdate: any, ctx: any) {
 			const result: any = await base.execute(id, params, abort, onUpdate, ctx);
 			const diff: string = result.details?.diff ?? "";
-			let snippet = diff.length > EDIT_SNIPPET_CHARS ? `${diff.slice(0, EDIT_SNIPPET_CHARS)}\n[... diff cut; read the file to see the rest]` : diff;
+			const snippetEnd = splitsSurrogatePair(diff, EDIT_SNIPPET_CHARS) ? EDIT_SNIPPET_CHARS - 1 : EDIT_SNIPPET_CHARS;
+			let snippet = diff.length > EDIT_SNIPPET_CHARS ? `${diff.slice(0, snippetEnd)}\n[... diff cut; read the file to see the rest]` : diff;
 			snippet = snippet ? `\n${snippet}` : "";
 			const n = params.edits?.length ?? 1;
 			return { ...result, content: [{ type: "text", text: `Edited ${params.path} (${n} replacement${n === 1 ? "" : "s"}). Changed lines (- old, + new):${snippet}` }] };
