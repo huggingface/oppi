@@ -48,7 +48,7 @@ const EDIT_SNIPPET_CHARS = 3_000;
 // System prompt
 // ---------------------------------------------------------------------------------------------
 
-export function systemPrompt(cwd: string, contextFiles: { path: string; content: string }[] = []): string {
+export function systemPrompt(cwd: string, contextFiles: { path: string; content: string }[] = [], append?: string): string {
 	const parts = [
 		`You are oppi, an autonomous coding agent working in a terminal. No one will answer questions: work until the task is fully done, verify the result, then reply with a short summary.
 
@@ -61,6 +61,7 @@ Tools: bash, read, edit, write.
 
 Use the facts the task and its files give you (dates, versions, paths, data) over your own assumptions.`,
 	];
+	if (append) parts.push(append); // --append-system-prompt, APPEND_SYSTEM.md
 	for (const file of contextFiles) parts.push(`Instructions from ${file.path}:\n${file.content}`);
 	parts.push(`Working directory: ${cwd}`);
 	return parts.join("\n\n");
@@ -459,6 +460,6 @@ export default function oppi(pi: ExtensionAPI) {
 	pi.registerTool(writeTool(cwd) as any);
 	pi.on("before_agent_start", (event: any, ctx: any) => {
 		const options = event.systemPromptOptions ?? {};
-		return { systemPrompt: systemPrompt((options.cwd ?? ctx?.cwd ?? cwd).replace(/\\/g, "/"), options.contextFiles ?? []) };
+		return { systemPrompt: systemPrompt((options.cwd ?? ctx?.cwd ?? cwd).replace(/\\/g, "/"), options.contextFiles ?? [], options.appendSystemPrompt) };
 	});
 }
