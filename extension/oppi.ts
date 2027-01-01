@@ -224,6 +224,8 @@ interface ShellRun {
 	seconds: number;
 	output: string;
 	outputFile: string;
+	/** True when output is a bounded head/tail preview of a much larger file, not the whole output. */
+	outputCapped: boolean;
 }
 
 interface BashContext {
@@ -252,6 +254,51 @@ function sessionEnv(ctx: BashContext | undefined): NodeJS.ProcessEnv {
 		if (ctx.thinkingLevel) env.PI_REASONING_LEVEL = ctx.thinkingLevel;
 	}
 	return env;
+}
+
+/** Read exactly the byte range [start, start + length) of an open file, as far as it goes. */
+function readRange(fd: number, start: number, length: number): Buffer {
+	const buffer = Buffer.alloc(length);
+	let offset = 0;
+	while (offset < length) {
+		const n = readSync(fd, buffer, offset, length - offset, start + offset);
+		if (n <= 0) break;
+		offset += n;
+	}
+	return buffer.subarray(0, offset);
+}
+
+/**
+ * The output to show for a finished run, without reading a huge output file into memory.
+ * Files up to four bytes per output char are read whole, so ordinary truncation keeps its exact
+ * line counts. Larger files contribute only a bounded head and tail segment (1/3 + 2/3 of the
+ * char budget, read at up to four bytes per char for UTF-8), joined by a marker that reports
+ * omitted bytes, since the lines in between were never read.
+ */
+function readOutput(outputFile: string, size: number): { output: string; capped: boolean } {
+	const fd = openSync(outputFile, "r");
+	try {
+		if (size <= MAX_OUTPUT_CHARS * 4) return { output: readRange(fd, 0, size).toString("utf8"), capped: false };
+		const headBudget = Math.floor(MAX_OUTPUT_CHARS / 3);
+		const tailBudget = MAX_OUTPUT_CHARS - headBudget;
+		let head = collapseCarriageReturns(readRange(fd, 0, headBudget * 4).toString("utf8"));
+		if (head.length > headBudget) {
+			const cut = head.lastIndexOf("\n", headBudget);
+			head = head.slice(0, cut >= headBudget / 2 ? cut + 1 : headBudget);
+		}
+		let tail = collapseCarriageReturns(readRange(fd, size - tailBudget * 4, tailBudget * 4).toString("utf8"));
+		if (tail.length > tailBudget) {
+			const from = tail.length - tailBudget;
+			const cut = tail.indexOf("\n", from);
+			tail = tail.slice(cut !== -1 && cut - from <= tailBudget / 2 ? cut + 1 : from);
+		}
+		const omitted = size - headBudget * 4 - tailBudget * 4;
+		const fullPath = outputFile.replace(/\.log$/, ".full.log");
+		const marker = `${head.endsWith("\n") || head === "" ? "" : "\n"}[... about ${omitted} bytes omitted from this preview. Full output: ${fullPath}. Search it with grep -n PATTERN ${fullPath}, or print a range with sed -n 'START,ENDp' ${fullPath}. ...]\n`;
+		return { output: head + marker + tail, capped: true };
+	} finally {
+		closeSync(fd);
+	}
 }
 
 async function runShell(command: string, cwd: string, timeoutS: number, abort?: AbortSignal, baseEnv: NodeJS.ProcessEnv = process.env): Promise<ShellRun> {
@@ -293,28 +340,17 @@ async function runShell(command: string, cwd: string, timeoutS: number, abort?: 
 	abort?.addEventListener("abort", onAbort, { once: true });
 	try {
 		const { code, sig } = await done;
-		const size = statSync(outputFile).size;
-		const buffer = Buffer.alloc(size);
-		const readFd = openSync(outputFile, "r");
-		try {
-			// only what was written up to now: background jobs may keep appending
-			let offset = 0;
-			while (offset < size) {
-				const n = readSync(readFd, buffer, offset, size - offset, offset);
-				if (n <= 0) break;
-				offset += n;
-			}
-		} finally {
-			closeSync(readFd);
-		}
+		// only what was written up to now: background jobs may keep appending
+		const { output, capped } = readOutput(outputFile, statSync(outputFile).size);
 		return {
 			exitCode: code,
 			signal: sig,
 			timedOut,
 			aborted,
 			seconds: (Date.now() - started) / 1000,
-			output: buffer.toString("utf8"),
+			output,
 			outputFile,
+			outputCapped: capped,
 		};
 	} finally {
 		clearTimeout(timer);
@@ -358,14 +394,14 @@ function bashTool() {
 			const run = await runShell(params.command, cwd, timeoutS, abort, sessionEnv(ctx));
 			let fullPath: string | undefined;
 			let output = collapseCarriageReturns(run.output);
-			if (output.length > MAX_OUTPUT_CHARS) {
+			if (run.outputCapped || output.length > MAX_OUTPUT_CHARS) {
 				fullPath = run.outputFile.replace(/\.log$/, ".full.log");
 				copyFileSync(run.outputFile, fullPath); // a snapshot: background jobs may still append to the original
 			}
 			try {
 				unlinkSync(run.outputFile);
 			} catch {}
-			output = truncateMiddle(output, MAX_OUTPUT_CHARS, fullPath).text;
+			if (!run.outputCapped) output = truncateMiddle(output, MAX_OUTPUT_CHARS, fullPath).text;
 			const notes: string[] = [];
 			if (run.aborted) notes.push("[command aborted]");
 			else if (run.timedOut)
