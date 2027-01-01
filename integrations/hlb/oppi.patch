@@ -1,5 +1,5 @@
 diff --git a/docs/harness-settings.md b/docs/harness-settings.md
-index edeacad..914efbb 100644
+index edeacad..5dd24c0 100644
 --- a/docs/harness-settings.md
 +++ b/docs/harness-settings.md
 @@ -37,6 +37,7 @@ Every harness with an option for the input the route's model takes gets it (colu
@@ -102,7 +102,7 @@ index edeacad..914efbb 100644
  - permissions: oh-my-pi v18.18.0 docs/approval-mode.md (tools.approvalMode default yolo); hlb/harbor_ext/agents.py HFOhMyPi
  - loop: oh-my-pi v18.18.0 --help, docs/settings.md (advisor.enabled false)
  
-+**oppi** (1.2.0)
++**oppi** (1.2.0+oppi.dc827da)
 +
 +- context_window: @earendil-works/pi-coding-agent@1.2.0 dist/core/provider-composer.js:109 (contextWindow ?? 128000); Harbor pi.py _build_custom_models_json sets no contextWindow, HFPi adds it; Joel, 2026-11-07 (fix forward, no re-run)
 +- output_limit: provider-composer.js:110 (maxTokens ?? 16384); @earendil-works/pi-ai@1.2.0 dist/api/simple-options.js clampMaxTokensToContext (CONTEXT_SAFETY_TOKENS 4096) in buildBaseOptions; dist/utils/estimate.js (last call's reported usage plus 3.5 characters per token for the messages after it, system prompt and tools included); meter: 16,384 on 24,230 of 25,638 sampled board calls
@@ -206,7 +206,7 @@ index ce2152d..f43ed07 100644
      "context_window": {
        "given": true,
 diff --git a/hlb/data/harnesses.json b/hlb/data/harnesses.json
-index 54afd88..55e3e16 100644
+index 54afd88..33657d8 100644
 --- a/hlb/data/harnesses.json
 +++ b/hlb/data/harnesses.json
 @@ -15,6 +15,7 @@
@@ -225,7 +225,7 @@ index 54afd88..55e3e16 100644
 +      "display": "oppi",
 +      "vendor": "Hugging Face",
 +      "color": "#7C3AED", "logo": "oppi.svg",
-+      "version": "1.2.0",
++      "version": "1.2.0+oppi.dc827da",
 +      "released": false,
 +      "lens": null,
 +      "class": "hlb.harbor_ext.agents:HFOppi",
@@ -240,10 +240,10 @@ index 54afd88..55e3e16 100644
        "vendor": "Stencil Labs",
 diff --git a/hlb/data/oppi.ts b/hlb/data/oppi.ts
 new file mode 100644
-index 0000000..4c6b948
+index 0000000..d66088b
 --- /dev/null
 +++ b/hlb/data/oppi.ts
-@@ -0,0 +1,444 @@
+@@ -0,0 +1,453 @@
 +/**
 + * oppi: Pi with tools and a prompt rebuilt from the Harness Leaderboard trajectory findings.
 + *
@@ -364,6 +364,12 @@ index 0000000..4c6b948
 +
 +const countLines = (text: string) => (text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0));
 +
++function splitsSurrogatePair(text: string, index: number): boolean {
++	const high = text.charCodeAt(index - 1);
++	const low = text.charCodeAt(index);
++	return high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff;
++}
++
 +/**
 + * Cut `text` to about `limit` chars, keeping 1/3 head and 2/3 tail on line boundaries, with a marker
 + * in the middle. `fullPath` is where the complete output is saved.
@@ -378,11 +384,13 @@ index 0000000..4c6b948
 +	let tailStart = text.indexOf("\n", text.length - tailBudget);
 +	if (tailStart === -1 || tailStart - (text.length - tailBudget) > tailBudget / 2) tailStart = text.length - tailBudget;
 +	else tailStart += 1;
++	if (splitsSurrogatePair(text, headEnd)) headEnd--;
++	if (splitsSurrogatePair(text, tailStart)) tailStart++;
 +	const head = text.slice(0, headEnd);
 +	const tail = text.slice(tailStart);
 +	const firstOmitted = countLines(head) + (head.endsWith("\n") || head === "" ? 1 : 0);
 +	const totalLines = countLines(text);
-+	const lastOmitted = totalLines - countLines(tail) + (tail.startsWith("\n") ? 0 : text[tailStart - 1] === "\n" ? 0 : 1);
++	const lastOmitted = totalLines - countLines(tail) + (tail === "" || tail.startsWith("\n") ? 0 : text[tailStart - 1] === "\n" ? 0 : 1);
 +	const omittedChars = tailStart - headEnd;
 +	const where = fullPath
 +		? ` Full output (${totalLines} lines): ${fullPath}. Search it with grep -n PATTERN ${fullPath}, or print a range with sed -n 'START,ENDp' ${fullPath}.`
@@ -654,7 +662,8 @@ index 0000000..4c6b948
 +		async execute(id: string, params: any, abort: any, onUpdate: any, ctx: any) {
 +			const result: any = await base.execute(id, params, abort, onUpdate, ctx);
 +			const diff: string = result.details?.diff ?? "";
-+			let snippet = diff.length > EDIT_SNIPPET_CHARS ? `${diff.slice(0, EDIT_SNIPPET_CHARS)}\n[... diff cut; read the file to see the rest]` : diff;
++			const snippetEnd = splitsSurrogatePair(diff, EDIT_SNIPPET_CHARS) ? EDIT_SNIPPET_CHARS - 1 : EDIT_SNIPPET_CHARS;
++			let snippet = diff.length > EDIT_SNIPPET_CHARS ? `${diff.slice(0, snippetEnd)}\n[... diff cut; read the file to see the rest]` : diff;
 +			snippet = snippet ? `\n${snippet}` : "";
 +			const n = params.edits?.length ?? 1;
 +			return { ...result, content: [{ type: "text", text: `Edited ${params.path} (${n} replacement${n === 1 ? "" : "s"}). Changed lines (- old, + new):${snippet}` }] };
